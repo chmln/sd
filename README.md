@@ -44,6 +44,27 @@ In place modification of files:
     With sed, you need to remember to use `-e` or else some
     platforms will consider the next argument to be a backup suffix.
 
+## Comparison to `perl -pe`
+
+For a straightforward text substitution, `sd` accepts the search and replacement
+as separate arguments and replaces all matches by default.
+
+```sh
+printf '%s\n' 'old old' | sd 'old' 'new'
+printf '%s\n' 'old old' | perl -pe 's/old/new/g'
+```
+
+Use `-F` to treat both arguments as literal strings. For example, both commands
+below replace the literal path `/old/site` when editing `paths.txt` in place.
+
+```sh
+sd -F '/old/site' '/new/site' paths.txt
+perl -pi -e 's{\Q/old/site\E}{/new/site}g' paths.txt
+```
+
+For filtering lines or running additional code per line, use Perl's `-ne` or
+`-pe` modes.
+
 ## Benchmarks
 
 **Simple replacement on ~1.5 gigabytes of JSON**
