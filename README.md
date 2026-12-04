@@ -181,6 +181,14 @@ Install through
    fd --type file --exec cp {} {}.bk \; --exec sd 'from "react"' 'from "preact"'
    ```
 
+### Default regex matching
+
+Matches are case-sensitive by default, and `.` matches any character except a
+newline. `^` and `$` match the beginning and end of each line, including when
+`-A` processes the entire input at once. Use `-f i` for case-insensitive
+matching, or `-f e` with `-A` to anchor to the beginning and end of the entire
+input.
+
 ### Edge cases
 sd will interpret every argument starting with `-` as a (potentially unknown) flag.
 The common convention of using `--` to signal the end of flags is respected:
