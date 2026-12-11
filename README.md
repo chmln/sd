@@ -207,6 +207,11 @@ By default, sd processes input **line by line**. This means:
 - `^` and `$` match the start/end of each line without phantom matches
 - `\s+$` trims trailing whitespace without eating newlines
 
+A line's terminating newline is preserved but isn't passed to the regex.
+For example, `printf 'ab\n' | sd '' Z` writes `ZaZbZ` followed by a newline:
+the empty pattern matches before, between, and after the two letters, but
+there is no extra line after the final newline.
+
 If you need patterns to match **across line boundaries** (e.g. replacing `\n` or matching multi-line patterns), use the `-A` / `--across` flag:
 
 ```sh
