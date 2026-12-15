@@ -31,16 +31,22 @@ pub fn process_sources(
     }
 
     let mut inputs = Vec::new();
+    // Canonical path for each file input, in the same order as `inputs`.
+    // Stdin has no destination. Resolving once keeps the read and the later
+    // write on the same file when the path is a symlink.
+    let mut destinations: Vec<Option<PathBuf>> = Vec::new();
     for source in sources.iter() {
         let input = match source {
             Source::File(path) => {
-                if path.exists() {
-                    read_source(source)?
-                } else {
-                    return Err(Error::InvalidPath(path.to_owned()));
-                }
+                let canonical = resolve_file(path)?;
+                let input = read_source(&Source::File(canonical.clone()))?;
+                destinations.push(Some(canonical));
+                input
             }
-            Source::Stdin => read_source(source)?,
+            Source::Stdin => {
+                destinations.push(None);
+                read_source(source)?
+            }
         };
 
         inputs.push(input);
@@ -65,10 +71,12 @@ pub fn process_sources(
         }
     } else {
         let mut failed_jobs = Vec::new();
-        for (source, replaced) in sources.iter().zip(replaced) {
-            match source {
-                Source::File(path) => {
-                    if let Err(e) = write_with_temp(path, &replaced) {
+        for (source, (destination, replaced)) in
+            sources.iter().zip(destinations.into_iter().zip(replaced))
+        {
+            match (source, destination) {
+                (Source::File(path), Some(canonical)) => {
+                    if let Err(e) = write_with_temp(&canonical, &replaced) {
                         failed_jobs.push((path.to_owned(), e));
                     }
                 }
@@ -176,8 +184,20 @@ fn process_reader_line_by_line(
     Ok(())
 }
 
+fn resolve_file(path: &PathBuf) -> Result<PathBuf> {
+    match fs::canonicalize(path) {
+        Ok(canonical) => Ok(canonical),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Err(Error::InvalidPath(path.clone()))
+        }
+        Err(err) => Err(err.into()),
+    }
+}
+
 fn write_file_line_by_line(replacer: &Replacer, path: &PathBuf) -> Result<()> {
-    let canonical = fs::canonicalize(path)?;
+    // One resolution for both the read and the replace. Opening `path` again
+    // after this would follow a symlink that may now point somewhere else.
+    let canonical = resolve_file(path)?;
 
     let temp = tempfile::NamedTempFile::new_in(
         canonical
@@ -190,7 +210,7 @@ fn write_file_line_by_line(replacer: &Replacer, path: &PathBuf) -> Result<()> {
     }
 
     {
-        let source = Source::File(path.clone());
+        let source = Source::File(canonical.clone());
         let reader = open_source(&source)?;
         let mut writer = BufWriter::new(temp.as_file());
         process_reader_line_by_line(replacer, reader, &mut writer)?;
@@ -202,9 +222,12 @@ fn write_file_line_by_line(replacer: &Replacer, path: &PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// Replace `path` with `data`.
+///
+/// `path` must already be the file to replace. Callers that were given a
+/// symlink resolve it once and pass that path here, so this function does not
+/// resolve `path` again.
 fn write_with_temp(path: &PathBuf, data: &[u8]) -> Result<()> {
-    let path = fs::canonicalize(path)?;
-
     let mut temp = tempfile::NamedTempFile::new_in(
         path.parent()
             .ok_or_else(|| Error::InvalidPath(path.to_path_buf()))?,
@@ -394,5 +417,45 @@ mod tests {
         assert_eq!(result, "a\nb\n");
 
         Ok(())
+    }
+
+    #[cfg(unix)]
+    fn symlink_edit_updates_target(line_by_line: bool) {
+        let temp_dir = TempDir::new().unwrap();
+        let target = temp_dir.path().join("target.txt");
+        let other = temp_dir.path().join("other.txt");
+        let link = temp_dir.path().join("link.txt");
+        std::fs::write(&target, "alpha\n").unwrap();
+        std::fs::write(&other, "beta\n").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        let replacer =
+            Replacer::new("alpha".into(), "gamma".into(), false, None, 0)
+                .unwrap();
+        let sources = vec![Source::File(link.clone())];
+        let mut output = Vec::new();
+        process_sources(&replacer, &sources, false, line_by_line, &mut output)
+            .unwrap();
+
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "gamma\n");
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "beta\n");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn symlink_whole_file_edits_the_target() {
+        symlink_edit_updates_target(false);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn symlink_line_mode_edits_the_target() {
+        symlink_edit_updates_target(true);
     }
 }
