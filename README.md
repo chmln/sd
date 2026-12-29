@@ -109,6 +109,12 @@ Install through
 
 [![Packaging status](https://repology.org/badge/vertical-allrepos/sd-find-replace.svg?exclude_unsupported=1)](https://repology.org/project/sd-find-replace/versions)
 
+If you use [fasd](https://github.com/clvv/fasd), its default `sd` alias can
+take precedence over the `sd` executable. Run `type sd` to check what your
+shell resolves. In Bash or Zsh, run `unalias sd` to remove the alias for the
+current session. To make the change permanent, add `unalias sd` after fasd
+initialization in your shell configuration.
+
 ## Quick Guide
 
 1. **String-literal mode**. By default, expressions are treated as regex. Use `-F` or `--fixed-strings` to disable regex.

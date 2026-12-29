@@ -82,6 +82,10 @@ hyperfine --warmup 3 --export-markdown out.md \
 
 [![Packaging status](https://repology.org/badge/vertical-allrepos/sd-find-replace.svg?exclude_unsupported=1)](https://repology.org/project/sd-find-replace/versions)
 
+如果你使用 [fasd](https://github.com/clvv/fasd)，它默认定义的 `sd` 别名可能会优先于 `sd` 可执行文件。
+运行 `type sd` 可以查看当前 shell 会使用哪一个。在 Bash 或 Zsh 中，运行 `unalias sd` 可在当前会话中移除该别名。
+要让此设置持续生效，请在 shell 配置文件中将 `unalias sd` 添加到 fasd 初始化命令之后。
+
 ## 快速指南
 
 1. **字符串文字**模式。默认情况下，表达式被视为正则表达式。使用 `-F` 或 `--fixed-strings` 可以禁用正则表达式。
