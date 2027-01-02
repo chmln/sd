@@ -33,36 +33,58 @@ impl Replacer {
             (look_for, unescape::unescape(&replace_with).into_bytes())
         };
 
-        let mut regex = regex::bytes::RegexBuilder::new(&look_for);
-        regex.multi_line(true);
+        let has_word_flag = flags.as_deref().is_some_and(|f| f.contains('w'));
+        let build_regex = |pattern: &str| {
+            let mut regex = regex::bytes::RegexBuilder::new(pattern);
+            regex.multi_line(true);
 
-        if let Some(flags) = flags {
-            flags.chars().for_each(|c| {
-                #[rustfmt::skip]
-                match c {
-                    'c' => { regex.case_insensitive(false); },
-                    'i' => { regex.case_insensitive(true); },
-                    'm' => {},
-                    'e' => { regex.multi_line(false); },
-                    's' => {
-                        if !flags.contains('m') {
-                            regex.multi_line(false);
-                        }
-                        regex.dot_matches_new_line(true);
-                    },
-                    'w' => {
-                        regex = regex::bytes::RegexBuilder::new(&format!(
-                            "\\b{}\\b",
-                            look_for
-                        ));
-                    },
-                    _ => {},
-                };
-            });
+            if let Some(flags) = flags.as_deref() {
+                flags.chars().for_each(|c| {
+                    #[rustfmt::skip]
+                    match c {
+                        'c' => { regex.case_insensitive(false); },
+                        'i' => { regex.case_insensitive(true); },
+                        'm' => {},
+                        'e' => { regex.multi_line(false); },
+                        's' => {
+                            if !flags.contains('m') {
+                                regex.multi_line(false);
+                            }
+                            regex.dot_matches_new_line(true);
+                        },
+                        'w' => {},
+                        _ => {},
+                    };
+                });
+            }
+
+            regex.build()
+        };
+
+        let regex = if has_word_flag {
+            if !is_literal {
+                // Validate the unwrapped pattern first so invalid regexes
+                // (including unbalanced groups like `a)(b`) fail with the same
+                // parse error as without `-f w`.
+                build_regex(&look_for)?;
+            }
+            let wrapped = format!("\\b(?:{look_for})\\b");
+            match build_regex(&wrapped) {
+                Ok(re) => re,
+                // If the standalone pattern was valid, wrapping may fail
+                // syntax when `(?x)` leaves a trailing `# comment` that eats
+                // the closing `)\b`; terminate the comment with `\n`.
+                Err(regex::Error::Syntax(_)) if !is_literal => {
+                    build_regex(&format!("\\b(?:{look_for}\n)\\b"))?
+                }
+                Err(err) => return Err(err.into()),
+            }
+        } else {
+            build_regex(&look_for)?
         };
 
         Ok(Self {
-            regex: regex.build()?,
+            regex,
             replace_with,
             is_literal,
             replacements,

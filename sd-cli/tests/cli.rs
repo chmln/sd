@@ -106,6 +106,37 @@ mod cli {
         Ok(())
     }
 
+    #[test]
+    fn word_flag_invalid_regex_and_combinations() -> Result<()> {
+        // https://github.com/chmln/sd/issues/360
+        sd().args(["-f", "w", "?", "X"])
+            .write_stdin("abc\n")
+            .assert()
+            .failure()
+            .code(1);
+
+        sd().args(["-f", "w", "a|b", "X"])
+            .write_stdin("abc def\n")
+            .assert()
+            .success()
+            .stdout("abc def\n");
+
+        // https://github.com/chmln/sd/issues/361
+        sd().args(["-f", "iw", "ABC", "X"])
+            .write_stdin("abc\n")
+            .assert()
+            .success()
+            .stdout("X\n");
+
+        sd().args(["-A", "-f", "sw", "a.b", "X"])
+            .write_stdin("a\nb\n")
+            .assert()
+            .success()
+            .stdout("X\n");
+
+        Ok(())
+    }
+
     fn bad_replace_helper_styled(replace: &str) -> String {
         let err = sd()
             .args(["find", replace])
@@ -425,10 +456,9 @@ mod cli {
             assert_eq!(fs::read_to_string(&unwritable_dir_file1)?, ORIG_TEXT);
             assert_eq!(fs::read_to_string(&unwritable_dir_file2)?, ORIG_TEXT);
 
-            let stderr_orig = std::str::from_utf8(
-                &failed_command.get_output().stderr,
-            )
-            .unwrap();
+            let stderr_orig =
+                std::str::from_utf8(&failed_command.get_output().stderr)
+                    .unwrap();
             // Normalize unstable path bits
             let stderr_partial_norm = stderr_orig
                 .replace(test_home.to_str().unwrap(), "<test_home>")
